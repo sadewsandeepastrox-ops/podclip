@@ -33,7 +33,7 @@ OUT_W, OUT_H, FPS = 1080, 1920, 30
 # Caption colours (RGB hex). Active word cycles through these.
 CAPTION_COLOURS = ["FFE600", "3CFF5A", "00E5FF", "FF3CAC", "FF8A00", "B47CFF"]
 HOOK_BOX_COLOUR = "FF2D6F"
-CAPTION_FONT = "Arial Black"
+CAPTION_FONT = os.environ.get("PODCLIP_FONT", "Arial Black")
 
 
 # --------------------------------------------------------------------------- #
@@ -108,6 +108,8 @@ def download(source: str, job_dir: Path) -> tuple[Path, str]:
         "no_warnings": True,
         "noprogress": False,
         "noplaylist": True,
+        # Optional: a cookies.txt exported from your browser, for when YouTube asks to "confirm you're not a bot"
+        **({"cookiefile": os.environ["PODCLIP_COOKIES"]} if os.path.isfile(os.environ.get("PODCLIP_COOKIES", "")) else {}),
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(source, download=True)
@@ -139,26 +141,36 @@ def transcribe(video: Path, job_dir: Path, model_size: str) -> dict:
         has_cuda = ctranslate2.get_cuda_device_count() > 0
     except Exception:
         has_cuda = False
-    device, ctype = ("cuda", "float16") if has_cuda else ("cpu", "int8")
-    log(f"  whisper model '{model_size}' on {device} (first run downloads the model)")
-    model = WhisperModel(model_size, device=device, compute_type=ctype)
-    # Pass raw samples (not a path) so faster-whisper doesn't depend on PyAV's file reader.
     import wave
     import numpy as np
+    # Pass raw samples (not a path) so faster-whisper doesn't depend on PyAV's file reader.
     with wave.open(str(audio), "rb") as wf:
         pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
     samples = pcm.astype(np.float32) / 32768.0
-    segments, info = model.transcribe(samples, word_timestamps=True, vad_filter=True)
 
-    segs, words = [], []
-    for seg in segments:
-        segs.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": seg.text.strip()})
-        for w in seg.words or []:
-            t = w.word.strip()
-            if t:
-                words.append({"start": round(w.start, 3), "end": round(w.end, 3), "word": t})
-        print(f"\r  transcribed {seg.end/60:6.1f} / {info.duration/60:.1f} min", end="", flush=True)
-    print()
+    def run(device: str, ctype: str):
+        log(f"  whisper model '{model_size}' on {device} (first run downloads the model)")
+        model = WhisperModel(model_size, device=device, compute_type=ctype)
+        segments, info = model.transcribe(samples, word_timestamps=True, vad_filter=True)
+        segs, words = [], []
+        for seg in segments:
+            segs.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": seg.text.strip()})
+            for w in seg.words or []:
+                t = w.word.strip()
+                if t:
+                    words.append({"start": round(w.start, 3), "end": round(w.end, 3), "word": t})
+            print(f"\r  transcribed {seg.end/60:6.1f} / {info.duration/60:.1f} min", end="", flush=True)
+        print()
+        return info, segs, words
+
+    if has_cuda:
+        try:
+            info, segs, words = run("cuda", "float16")
+        except Exception as e:  # e.g. missing cuDNN libraries - fall back to CPU
+            log(f"\n  GPU transcription failed ({e}); using CPU instead")
+            info, segs, words = run("cpu", "int8")
+    else:
+        info, segs, words = run("cpu", "int8")
     data = {"language": info.language, "duration": info.duration, "segments": segs, "words": words}
     cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return data

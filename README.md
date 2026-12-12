@@ -43,6 +43,21 @@ python podclip.py "C:\Videos\episode.mp4" --clips 6 --min 25 --max 60
 
 Options: `--clips N`, `--min`/`--max` clip seconds (default 30–75), `--whisper tiny|base|small|medium|large-v3`, `--no-broll`.
 
+## Run it in the cloud instead (Google Colab, free)
+
+Uses Google's computers and internet: nothing big downloads to your PC except the finished clips
+(or save them straight to Google Drive).
+
+1. Double-click **setup_token.bat** on your PC and copy the Claude token it prints.
+2. Go to [colab.research.google.com](https://colab.research.google.com) → **File → Open notebook → GitHub**,
+   paste this repo's link and open **podclip_colab.ipynb**
+   (or **Upload** and pick `podclip_colab.ipynb` from this folder).
+3. Follow the steps at the top of the notebook: add your token (and Pixabay key) with the 🔑 icon,
+   switch to a **T4 GPU**, then run cells 1 → 2 → 3.
+
+Notes: YouTube sometimes blocks cloud servers; the notebook has an optional cookies step for that.
+Free Colab sessions end after a few hours of use or when idle.
+
 ## Cost & speed
 
 - Claude reads the whole transcript once per podcast. With your subscription this counts toward your
