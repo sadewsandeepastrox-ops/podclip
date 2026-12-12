@@ -49,9 +49,9 @@ Uses Google's computers and internet: nothing big downloads to your PC except th
 (or save them straight to Google Drive).
 
 1. Double-click **setup_token.bat** on your PC and copy the Claude token it prints.
-2. Go to [colab.research.google.com](https://colab.research.google.com) → **File → Open notebook → GitHub**,
-   paste this repo's link and open **podclip_colab.ipynb**
-   (or **Upload** and pick `podclip_colab.ipynb` from this folder).
+2. Open the notebook: [**Open in Colab**](https://colab.research.google.com/github/sadewsandeepastrox-ops/podclip/blob/main/podclip_colab.ipynb).
+   The repo is private, so Colab asks to connect your GitHub account the first time (tick *Include private repos*).
+   Or in Colab: **File → Upload notebook** and pick `podclip_colab.ipynb` from this folder.
 3. Follow the steps at the top of the notebook: add your token (and Pixabay key) with the 🔑 icon,
    switch to a **T4 GPU**, then run cells 1 → 2 → 3.
 
