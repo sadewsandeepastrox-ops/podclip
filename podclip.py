@@ -124,6 +124,57 @@ def download(source: str, job_dir: Path) -> tuple[Path, str]:
 # --------------------------------------------------------------------------- #
 # 2. Transcribe (word timestamps)
 # --------------------------------------------------------------------------- #
+def _load_cuda_libs() -> None:
+    """faster-whisper (CTranslate2) needs CUDA 12 cuBLAS + cuDNN 9. Newer Colab / Linux GPU
+    images ship other CUDA versions, so install the pip wheels if needed and preload them."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+    import glob
+    import importlib
+
+    def have() -> bool:
+        try:
+            ctypes.CDLL("libcublas.so.12")
+            ctypes.CDLL("libcudnn_ops.so.9")
+            return True
+        except OSError:
+            return False
+
+    def preload() -> None:
+        libs = []
+        for pkg, pattern in (("nvidia.cublas", "libcublas*.so.12"), ("nvidia.cudnn", "libcudnn*.so.9")):
+            try:
+                mod = importlib.import_module(pkg)
+            except ImportError:
+                continue
+            for base in list(getattr(mod, "__path__", [])):
+                libs += sorted(glob.glob(os.path.join(base, "lib", pattern)))
+        # Some libraries depend on others in the list, so retry until nothing new loads.
+        pending = sorted(libs, key=lambda p: ("Lt" not in p, "cudnn.so" not in p, p))
+        while pending:
+            failed = []
+            for lib in pending:
+                try:
+                    ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+                except OSError:
+                    failed.append(lib)
+            if len(failed) == len(pending):
+                break
+            pending = failed
+
+    if have():
+        return
+    preload()
+    if have():
+        return
+    log("  installing CUDA 12 libraries for the GPU (one time, about 1 minute)...")
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q",
+                    "nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"], check=False)
+    importlib.invalidate_caches()
+    preload()
+
+
 def transcribe(video: Path, job_dir: Path, model_size: str) -> dict:
     cache = job_dir / f"transcript_{model_size}.json"
     if cache.exists():
@@ -164,6 +215,7 @@ def transcribe(video: Path, job_dir: Path, model_size: str) -> dict:
         return info, segs, words
 
     if has_cuda:
+        _load_cuda_libs()
         try:
             info, segs, words = run("cuda", "float16")
         except Exception as e:  # e.g. missing cuDNN libraries - fall back to CPU
