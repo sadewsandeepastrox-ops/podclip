@@ -1,0 +1,9 @@
+# secrets - never upload
+.env
+
+# downloaded videos, transcripts, renders (large, personal)
+work/
+output/
+
+__pycache__/
+*.pyc
